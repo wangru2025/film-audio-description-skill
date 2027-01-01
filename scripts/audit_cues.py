@@ -11,9 +11,10 @@ def main():
     p.add_argument("--report")
     p.add_argument("--require-rendered", action="store_true", help="Require measured duration, audio path, and audible bounds after TTS.")
     args = p.parse_args()
-    cues = json.loads(Path(args.cue_json).read_text(encoding="utf-8"))
+    data = json.loads(Path(args.cue_json).read_text(encoding="utf-8-sig"))
+    cues = data if isinstance(data, list) else data.get("cues", []) if isinstance(data, dict) else []
     if not isinstance(cues, list):
-        raise SystemExit("Cue file must contain a JSON array.")
+        raise SystemExit("Cue file must contain an array or an object with a cues array.")
     issues = []
     previous_start = -1.0
     previous_end = -1.0
@@ -59,6 +60,11 @@ def main():
                     issues.append({"cue": label, "type": "rate_above_40_percent", "rate": rate})
             except ValueError:
                 issues.append({"cue": label, "type": "invalid_rate", "rate": rate})
+        overlaps = cue.get("computed_dialogue_overlaps") or []
+        if overlaps and cue.get("overlap_permission") == "limited_user_approved" and not cue.get("overlap_approval") and not cue.get("protected_overlap_approval"):
+            issues.append({"cue": label, "type": "self_asserted_overlap_approval"})
+        if overlaps and cue.get("dialogue_overlap_status") in (None, "detected_unreviewed"):
+            issues.append({"cue": label, "type": "unreviewed_dialogue_overlap"})
         previous_start, previous_end = start, max(previous_end, end)
     report = {"cue_count": len(cues), "passed": not issues, "issues": issues}
     rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"

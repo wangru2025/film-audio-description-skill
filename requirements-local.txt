@@ -1,0 +1,10 @@
+# Python dependencies used by the complete local workflow.
+# FFmpeg and FFprobe are required system executables and are not pip packages.
+edge-tts==7.2.3
+faster-whisper==1.2.1
+PyYAML==6.0.3
+silero-vad==6.2.3
+torch==2.8.0
+torchaudio==2.8.0
+pyannote.audio==4.0.7
+whisperx==3.8.6

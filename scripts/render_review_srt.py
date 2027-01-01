@@ -36,6 +36,10 @@ def main():
             "start": start, "end": end, "text": text, "observation_ids": cue.get("observation_ids", []),
             "evidence_frames": cue.get("evidence_frames", []), "uncertainty": cue.get("uncertainty"),
             "placement_class": cue.get("placement_class"),
+            "visual_beat_id": cue.get("visual_beat_id"),
+            "dialogue_overlap_status": cue.get("dialogue_overlap_status", "none"),
+            "computed_dialogue_overlaps": cue.get("computed_dialogue_overlaps", []),
+            "overlap_review": cue.get("overlap_review"),
             "timing_kind": "measured" if cue.get("measured_duration") is not None else "estimated",
             "review_status": "pending"})
     Path(args.srt_output).write_text("\n".join(blocks), encoding="utf-8-sig")

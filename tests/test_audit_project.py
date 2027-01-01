@@ -29,6 +29,14 @@ class AuditProjectTests(unittest.TestCase):
         self.assertEqual(gaps, [])
         self.assertEqual(MODULE.clipped_coverage_gaps([(0, 20), (180, 240)], 0, 240), [(20, 180)])
 
+    def test_whole_short_film_segment_is_exempt_but_partial_or_long_segment_is_not(self):
+        project = {"preferences": {"analysis": {"short_work_single_segment_max_minutes": 30}}}
+        self.assertTrue(MODULE.whole_film_short_work_allowed(project, 1320, 0, 1320, {}))
+        self.assertFalse(MODULE.whole_film_short_work_allowed(project, 1320, 0, 1000, {}))
+        self.assertFalse(MODULE.whole_film_short_work_allowed(project, 2400, 0, 2400, {}))
+        self.assertFalse(MODULE.whole_film_short_work_allowed(project, 1320, 0, 1320,
+                                                               {"analysis_mode": "forced_segmented"}))
+
     def test_scene_coverage_is_limited_to_current_review_batch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp); self.make_base(root)
@@ -102,20 +110,21 @@ class AuditProjectTests(unittest.TestCase):
             observations = [observation(i, t) for i, t in enumerate((0, 70, 140, 210, 280, 350, 420, 478), 1)]
             write(root / "segments/segment-001/manifest.json", {"start": 0, "end": 480, "status": "drafted"})
             write(root / "segments/segment-001/observations.json", {"observations": observations})
-            write(root / "segments/segment-001/draft-cues.json", {"cues": [
+            cue_rows = [
                   {"id": "cue-logo", "start": 0, "text": "某某影业有限公司。",
                    "observation_ids": ["obs-1"], "evidence_frames": [0, 1, 2],
                    "evidence_ids": ["frame-0", "frame-1", "frame-2"],
                    "visual_event_time": 0, "temporal_displacement": 0,
                    "atomic_facts": [{"role": "subject", "text": "公司名", "priority": "required"},
-                                    {"role": "state", "text": "出现", "priority": "required"}]},
+                                     {"role": "state", "text": "出现", "priority": "required"}]},
                   {"id": "cue-1", "start": 140, "text": "女人抬手指向屏幕。",
                    "observation_ids": ["obs-3"], "evidence_frames": [140, 141, 142],
                    "evidence_ids": ["frame-140", "frame-141", "frame-142"],
                    "visual_event_time": 140, "temporal_displacement": 0,
-                   "atomic_facts": [{"role": "subject", "text": "女人", "priority": "required"},
-                                    {"role": "action", "text": "抬手指向", "priority": "required"}]}]})
-            write(root / "script/merged-draft.json", {"coverage": {"start": 0, "end": 480}, "cues": []})
+                    "atomic_facts": [{"role": "subject", "text": "女人", "priority": "required"},
+                                     {"role": "action", "text": "抬手指向", "priority": "required"}]}]
+            write(root / "segments/segment-001/draft-cues.json", {"cues": cue_rows})
+            write(root / "script/merged-draft.json", {"coverage": {"start": 0, "end": 480}, "cues": cue_rows})
             report = MODULE.audit(root)
             self.assertTrue(report["passed"], report["issues"])
 
@@ -244,7 +253,7 @@ class AuditProjectTests(unittest.TestCase):
             write(root / "qc/listening-review.json", {"reviewer_kind":"producing_model",
                   "all_required_items_complete": False, "reviews": []})
             kinds = {x["type"] for x in MODULE.audit(root)["issues"]}
-            self.assertTrue({"self_attested_listening_review", "listening_review_not_closed"} <= kinds)
+            self.assertTrue({"invalid_listening_reviewer_kind", "listening_review_not_closed"} <= kinds)
 
     def test_review_stage_requires_identity_convergence_and_freezes_future_waves(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -293,6 +302,47 @@ class AuditProjectTests(unittest.TestCase):
                   {"role":"subject","text":"李明","priority":"required"},
                   {"role":"action","text":"抬手","priority":"required"}]}]})
             self.assertIn("obsolete_neutral_label_after_identity_reveal", {x["type"] for x in MODULE.audit(root)["issues"]})
+
+    def test_all_workflow_override_does_not_waive_integrity_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); self.make_base(root)
+            project = json.loads((root / "project.json").read_text(encoding="utf-8"))
+            project.update({"stage": "awaiting_user_review", "workflow_overrides": ["qc/workflow-overrides/all.json"]})
+            write(root / "project.json", project)
+            write(root / "qc/workflow-overrides/all.json", {"scopes": ["all_skill_workflow"],
+                  "waived_at": "2026-11-04T00:00:00Z", "user_message_ref": "turn-user-9",
+                  "verbatim_user_instruction": "不要暂停，也不要再找我确认，直接做完", "status": "active"})
+            report = MODULE.audit(root)
+            self.assertFalse(report["passed"])
+            self.assertIn("no_segments", {item["type"] for item in report["issues"]})
+
+    def test_automated_signal_analysis_cannot_close_listening_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); self.make_base(root)
+            project = json.loads((root / "project.json").read_text(encoding="utf-8")); project["stage"] = "quality_checked"
+            write(root / "project.json", project)
+            write(root / "qc/listening-review.json", {"reviewer_kind": "automated_signal_analysis",
+                  "human_listening_completed": False, "all_required_items_complete": True, "reviews": []})
+            kinds = {x["type"] for x in MODULE.audit(root)["issues"]}
+            self.assertTrue({"invalid_listening_reviewer_kind", "listening_review_not_closed"} <= kinds)
+
+    def test_medium_detailed_requires_independent_review_even_for_legacy_when_authorized_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); self.make_base(root)
+            project = json.loads((root / "project.json").read_text(encoding="utf-8"))
+            project.update({"stage": "awaiting_user_review", "current_review_batch": {"start": 0, "end": 480}})
+            project["preferences"].update({"description_density": "medium_detailed",
+                                           "review": {"independent_density_review": "when_authorized"},
+                                           "overlap_control": {"require_speech_presence_artifact": True}})
+            write(root / "project.json", project)
+            observations = [observation(i, t) for i, t in enumerate((0,70,140,210,280,350,420,478),1)]
+            write(root / "segments/segment-001/manifest.json", {"start": 0, "end": 480, "status": "drafted"})
+            write(root / "segments/segment-001/observations.json", {"observations": observations})
+            write(root / "segments/segment-001/draft-cues.json", {"cues": []})
+            write(root / "script/merged-draft.json", {"coverage": {"start": 0, "end": 480}, "cues": []})
+            kinds = {item["type"] for item in MODULE.audit(root)["issues"]}
+            self.assertIn("missing_or_stale_speech_presence_artifact", kinds)
+            self.assertIn("missing_independent_density_review", kinds)
 
 if __name__ == "__main__":
     unittest.main()

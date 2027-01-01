@@ -69,3 +69,15 @@ Silence detection alone is insufficient; continuous music is common. Combine tra
 - C: limited dialogue overlap when approved and necessary for comprehension.
 
 Prefer moving or shortening a cue over excessive acceleration. Never allow narration cues to speak over each other.
+
+Before drafting, create/review the scene density plan described in [density-and-overlap-control.md](density-and-overlap-control.md). Observation density and narration density are different: record every meaningful scene state, but narrate only distinct visual beats whose absence would reduce access. For an existing draft, work incrementally and compare proposed additions against accepted cues before writing prose.
+
+Do not combine several purposes into a long opening cue merely because a candidate slot appears available. In particular, separate title/credit reading from character identification and visual action when the combined line risks crossing narrator/announcer speech. A title cue is optional according to the selected scope; preserving foreground speech is the higher priority unless the verified translation exception applies.
+
+Every cue records a stable `visual_beat_id`, a specific editorial `reason`, `added_value`, and `soundtrack_gap`. One beat normally produces at most one cue. Reusing one observation for multiple cues requires clearly distinct beat IDs and evidence moments; otherwise merge or delete the repetition. Do not use a generic reason or produce cues merely to fill a long gap.
+
+Treat speech intersections as classified editorial decisions. ASR alone cannot establish that foreground dialogue exists. Record the evidence checked and use the classifications in [density-and-overlap-control.md](density-and-overlap-control.md); never convert an intersection directly into user permission.
+
+Before accepting the written cue, compare its full estimated/measured duration against the union speech timeline, not only its start time or a curated dialogue-event ID list. If any speech source intersects, the cue cannot retain `dialogue_overlap_status: none`.
+
+For verified Chinese translation subtitles over foreign-language or target-incomprehensible dialect dialogue, write a separate `translated_subtitle_readout` cue containing the subtitle translation verbatim. Do not add “他说”、visual action, explanation, or stylistic rewriting. The translation may fully overlap the source line when no Chinese dub already provides it.

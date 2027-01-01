@@ -18,9 +18,19 @@ DEFAULTS = {
     "dialogue_overlap": "limited",
     "voice": None,
     "speech_rate": {"mode": "adaptive", "minimum": "+10%", "maximum": "+40%"},
-    "ducking": {"strength": "light", "duck_only_during_narration": True, "outside_narration_gain": 1.0, "attack_ms": 300, "release_ms": 650, "ratio": 3.0},
-    "review": {"required_before_synthesis": True, "long_film_batch_minutes": 20, "require_final_full_script_approval": True},
-    "analysis": {"segment_minutes": [8, 15], "context_overlap_seconds": [15, 30], "maximum_unexplained_observation_gap_seconds": 90, "evidence_first": True}
+    "ducking": {"strength": "light", "gain": 0.6, "duck_only_during_narration": True, "outside_narration_gain": 1.0, "attack_ms": 300, "release_ms": 650},
+    "review": {"required_before_synthesis": True, "long_film_batch_minutes": 20,
+               "require_final_full_script_approval": True,
+               "independent_density_review": True,
+               "independent_density_review_policy": "required_for_medium_detailed_and_detailed_unless_explicitly_waived"},
+    "analysis": {"segment_minutes": [8, 15], "short_work_single_segment_max_minutes": 30,
+                 "context_overlap_seconds": [15, 30], "maximum_unexplained_observation_gap_seconds": 90, "evidence_first": True},
+    "density_control": {"scene_plan_required": True, "incremental_revision": True,
+                        "require_visual_beat_ids": True, "reject_generic_reasons": True},
+    "overlap_control": {"asr_is_warning_only": True, "classification_required": True,
+                        "exact_approval_for_protected_dialogue": True,
+                        "require_speech_presence_artifact": True},
+    "final_delivery": {"kind": "video", "format": "mp4"}
 }
 
 def write_json(path: Path, value):
@@ -47,9 +57,11 @@ def main():
         "stage": "initialized",
         "script_version": 0,
         "approved_script_version": None,
+        "review_waived_script_version": None,
         "batch_approvals": [],
+        "workflow_overrides": [],
         "preferences": DEFAULTS,
-        "outputs": ["review_script", "machine_script", "narration_track", "mixed_video", "quality_report"]
+        "outputs": ["review_script", "machine_script", "narration_track", "mixed_media", "quality_report"]
     }
     write_json(root / "project.json", project)
     for name, empty in [("characters", []), ("locations", []), ("objects", []), ("story-state", {})]:
